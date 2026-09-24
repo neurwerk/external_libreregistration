@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -12,17 +13,28 @@ type EventStore struct {
 	db *DB
 }
 
+func nullClientID(id string) interface{} {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
+func (s *EventStore) ListByClient(id string) ([]models.Event, error) {
+	return s.listEvents("WHERE e.client_id = ? ORDER BY e.event_date ASC", id)
+}
+
 func NewEventStore(db *DB) *EventStore {
 	return &EventStore{db: db}
 }
 
 func (s *EventStore) Create(e *models.Event) error {
 	_, err := s.db.Exec(`INSERT INTO events
-		(id, title, slug, description, location, category, event_date, registration_deadline, max_capacity,
+		(client_id, id, title, slug, description, location, category, event_date, registration_deadline, max_capacity,
 		 attendee_list_public, registration_open, image_path, banner_path, latitude, longitude,
 		 created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.Title, e.Slug, e.Description, e.Location, e.Category, e.EventDate,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nullClientID(e.ClientID), e.ID, e.Title, e.Slug, e.Description, e.Location, e.Category, e.EventDate,
 		e.RegistrationDeadline, e.MaxCapacity,
 		e.AttendeeListPublic, e.RegistrationOpen,
 		e.ImagePath, e.BannerPath, e.Latitude, e.Longitude,
@@ -36,13 +48,13 @@ func (s *EventStore) Create(e *models.Event) error {
 
 func (s *EventStore) Update(e *models.Event) error {
 	_, err := s.db.Exec(`UPDATE events SET
-		title = ?, slug = ?, description = ?, location = ?, category = ?, event_date = ?,
+		client_id = ?, title = ?, slug = ?, description = ?, location = ?, category = ?, event_date = ?,
 		registration_deadline = ?, max_capacity = ?,
 		attendee_list_public = ?, registration_open = ?,
 		image_path = ?, banner_path = ?, latitude = ?, longitude = ?,
 		updated_at = ?
 		WHERE id = ?`,
-		e.Title, e.Slug, e.Description, e.Location, e.Category, e.EventDate,
+		nullClientID(e.ClientID), e.Title, e.Slug, e.Description, e.Location, e.Category, e.EventDate,
 		e.RegistrationDeadline, e.MaxCapacity,
 		e.AttendeeListPublic, e.RegistrationOpen,
 		e.ImagePath, e.BannerPath, e.Latitude, e.Longitude,
@@ -55,7 +67,7 @@ func (s *EventStore) Update(e *models.Event) error {
 }
 
 func (s *EventStore) GetByID(id string) (*models.Event, error) {
-	return s.scanEvent(s.db.QueryRow(`SELECT e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
+	return s.scanEvent(s.db.QueryRow(`SELECT COALESCE(e.client_id, ''), e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
 		e.registration_deadline, e.max_capacity, e.attendee_list_public, e.registration_open,
 		e.image_path, e.banner_path, e.latitude, e.longitude,
 		e.created_by, e.created_at, e.updated_at,
@@ -64,7 +76,7 @@ func (s *EventStore) GetByID(id string) (*models.Event, error) {
 }
 
 func (s *EventStore) GetBySlug(slug string) (*models.Event, error) {
-	return s.scanEvent(s.db.QueryRow(`SELECT e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
+	return s.scanEvent(s.db.QueryRow(`SELECT COALESCE(e.client_id, ''), e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
 		e.registration_deadline, e.max_capacity, e.attendee_list_public, e.registration_open,
 		e.image_path, e.banner_path, e.latitude, e.longitude,
 		e.created_by, e.created_at, e.updated_at,
@@ -221,7 +233,7 @@ func (s *EventStore) GetOrganizerEmails(eventID string) ([]string, error) {
 }
 
 func (s *EventStore) listEvents(where string, args ...interface{}) ([]models.Event, error) {
-	query := fmt.Sprintf(`SELECT e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
+	query := fmt.Sprintf(`SELECT COALESCE(e.client_id, ''), e.id, e.title, e.slug, e.description, e.location, e.category, e.event_date,
 		e.registration_deadline, e.max_capacity, e.attendee_list_public, e.registration_open,
 		e.image_path, e.banner_path, e.latitude, e.longitude,
 		e.created_by, e.created_at, e.updated_at,
@@ -251,7 +263,7 @@ type scanner interface {
 
 func (s *EventStore) scanEvent(row *sql.Row) (*models.Event, error) {
 	e, err := s.scanEventRow(row)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	return e, err
@@ -260,7 +272,7 @@ func (s *EventStore) scanEvent(row *sql.Row) (*models.Event, error) {
 func (s *EventStore) scanEventRow(row scanner) (*models.Event, error) {
 	var e models.Event
 	err := row.Scan(
-		&e.ID, &e.Title, &e.Slug, &e.Description, &e.Location, &e.Category, &e.EventDate,
+		&e.ClientID, &e.ID, &e.Title, &e.Slug, &e.Description, &e.Location, &e.Category, &e.EventDate,
 		&e.RegistrationDeadline, &e.MaxCapacity, &e.AttendeeListPublic, &e.RegistrationOpen,
 		&e.ImagePath, &e.BannerPath, &e.Latitude, &e.Longitude,
 		&e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &e.RegistrationCount,

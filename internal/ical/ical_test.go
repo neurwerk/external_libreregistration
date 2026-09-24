@@ -12,7 +12,7 @@ func TestRenderCalendarEmitsURLAndCategory(t *testing.T) {
 	events := []models.Event{{
 		ID:          "abc123",
 		Title:       "QJeLT de juin",
-		Slug:        "2026-06-04-qjelt",
+		ClientID:    "client123",
 		Location:    "Toulouse",
 		Description: "Repas mensuel",
 		Category:    "qjelt",
@@ -26,7 +26,7 @@ func TestRenderCalendarEmitsURLAndCategory(t *testing.T) {
 	out := b.String()
 
 	for _, want := range []string{
-		"URL:https://evenements.toulibre.org/event/2026-06-04-qjelt\r\n",
+		"URL:https://evenements.toulibre.org/clients/client123/abc123\r\n",
 		"CATEGORIES:qjelt\r\n",
 		"SUMMARY:QJeLT de juin\r\n",
 	} {

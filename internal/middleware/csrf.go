@@ -18,9 +18,10 @@ func CSRF(key []byte, baseURL string) func(http.Handler) http.Handler {
 		csrf.FieldName("csrf_token"),
 	}
 
-	// Trust the origin from BASE_URL so CSRF works behind a reverse proxy
+	// gorilla/csrf expects host[:port], not a full URL, in TrustedOrigins.
+	// Trust the public host from BASE_URL when a reverse proxy rewrites Host.
 	if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {
-		opts = append(opts, csrf.TrustedOrigins([]string{parsed.Scheme + "://" + parsed.Host}))
+		opts = append(opts, csrf.TrustedOrigins([]string{parsed.Host}))
 	}
 
 	protect := csrf.Protect(key, opts...)

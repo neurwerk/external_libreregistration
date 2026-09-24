@@ -32,7 +32,7 @@ func NewAuthHandler(auth *services.AuthService, registrations *services.Registra
 func (h *AuthHandler) LoginForm(w http.ResponseWriter, r *http.Request) {
 	siteName, accentColor := h.settings.GetSiteSettings()
 	csrfField := middleware.CSRFTemplateField(r)
-	allowReg := h.settings.AllowSelfRegistration()
+	allowReg := false
 	admin.Login(siteName, accentColor, csrfField, "", allowReg).Render(r.Context(), w)
 }
 
@@ -41,10 +41,10 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 
 	user, err := h.auth.Authenticate(username, password)
-	if err != nil || user == nil {
+	if err != nil || user == nil || user.Role != models.RoleAdmin {
 		siteName, accentColor := h.settings.GetSiteSettings()
 		csrfField := middleware.CSRFTemplateField(r)
-		allowReg := h.settings.AllowSelfRegistration()
+		allowReg := false
 		w.WriteHeader(http.StatusUnauthorized)
 		admin.Login(siteName, accentColor, csrfField, i18n.T(r.Context(), "error.invalid_credentials"), allowReg).Render(r.Context(), w)
 		return

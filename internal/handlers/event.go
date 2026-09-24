@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/toulibre/libreregistration/internal/captcha"
+	"github.com/toulibre/libreregistration/internal/database"
 	"github.com/toulibre/libreregistration/internal/i18n"
 	"github.com/toulibre/libreregistration/internal/ical"
 	"github.com/toulibre/libreregistration/internal/middleware"
@@ -23,6 +23,7 @@ import (
 )
 
 type EventHandler struct {
+	Clients       *database.ClientStore
 	events        *services.EventService
 	registrations *services.RegistrationService
 	auth          *services.AuthService
@@ -225,23 +226,22 @@ func (h *EventHandler) NewForm(w http.ResponseWriter, r *http.Request) {
 	siteName, accentColor := h.settings.GetSiteSettings()
 	csrfField := middleware.CSRFTemplateField(r)
 	event := &models.Event{
-		AttendeeListPublic: true,
+		ClientID:           r.URL.Query().Get("client_id"),
+		AttendeeListPublic: false,
 		RegistrationOpen:   true,
-		Category:           models.DefaultEventCategory,
 	}
-	users, _ := h.auth.ListUsers()
-	admin.EventForm(event, false, siteName, accentColor, middleware.GetDisplayName(r), csrfField, "", users, nil).Render(r.Context(), w)
+	clients, _ := h.Clients.List()
+	admin.EventForm(event, false, siteName, accentColor, middleware.GetDisplayName(r), csrfField, "", clients).Render(r.Context(), w)
 }
 
 func (h *EventHandler) Create(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 
-	users, _ := h.auth.ListUsers()
+	clients, _ := h.Clients.List()
 	renderErr := func(event *models.Event, errMsg string) {
 		siteName, accentColor := h.settings.GetSiteSettings()
 		csrfField := middleware.CSRFTemplateField(r)
-		selectedIDs := r.Form["organizers"]
-		admin.EventForm(event, false, siteName, accentColor, middleware.GetDisplayName(r), csrfField, errMsg, users, selectedIDs).Render(r.Context(), w)
+		admin.EventForm(event, false, siteName, accentColor, middleware.GetDisplayName(r), csrfField, errMsg, clients).Render(r.Context(), w)
 	}
 
 	event, err := h.parseEventForm(r)
@@ -273,11 +273,6 @@ func (h *EventHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Save organizers
-	if organizerIDs := r.Form["organizers"]; len(organizerIDs) > 0 {
-		h.events.SetOrganizers(event.ID, organizerIDs)
-	}
-
 	middleware.SetFlash(w, r, "success", i18n.T(r.Context(), "flash.event_created"))
 	http.Redirect(w, r, "/admin/events", http.StatusFound)
 }
@@ -295,9 +290,8 @@ func (h *EventHandler) EditForm(w http.ResponseWriter, r *http.Request) {
 	}
 	siteName, accentColor := h.settings.GetSiteSettings()
 	csrfField := middleware.CSRFTemplateField(r)
-	users, _ := h.auth.ListUsers()
-	organizerIDs, _ := h.events.GetOrganizerIDs(id)
-	admin.EventForm(event, true, siteName, accentColor, middleware.GetDisplayName(r), csrfField, "", users, organizerIDs).Render(r.Context(), w)
+	clients, _ := h.Clients.List()
+	admin.EventForm(event, true, siteName, accentColor, middleware.GetDisplayName(r), csrfField, "", clients).Render(r.Context(), w)
 }
 
 func (h *EventHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -310,12 +304,11 @@ func (h *EventHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	users, _ := h.auth.ListUsers()
+	clients, _ := h.Clients.List()
 	renderErr := func(event *models.Event, errMsg string) {
 		siteName, accentColor := h.settings.GetSiteSettings()
 		csrfField := middleware.CSRFTemplateField(r)
-		selectedIDs := r.Form["organizers"]
-		admin.EventForm(event, true, siteName, accentColor, middleware.GetDisplayName(r), csrfField, errMsg, users, selectedIDs).Render(r.Context(), w)
+		admin.EventForm(event, true, siteName, accentColor, middleware.GetDisplayName(r), csrfField, errMsg, clients).Render(r.Context(), w)
 	}
 
 	event, err := h.parseEventForm(r)
@@ -375,9 +368,6 @@ func (h *EventHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Save organizers (empty slice clears all)
-	h.events.SetOrganizers(event.ID, r.Form["organizers"])
-
 	middleware.SetFlash(w, r, "success", i18n.T(r.Context(), "flash.event_updated"))
 	http.Redirect(w, r, "/admin/events", http.StatusFound)
 }
@@ -436,14 +426,18 @@ func (h *EventHandler) parseEventForm(r *http.Request) (*models.Event, error) {
 	}
 
 	event := &models.Event{
+		ClientID:           r.FormValue("client_id"),
 		Title:              title,
-		Slug:               strings.TrimSpace(r.FormValue("slug")),
 		Description:        r.FormValue("description"),
 		Location:           r.FormValue("location"),
 		Category:           r.FormValue("category"),
 		EventDate:          eventDate,
 		AttendeeListPublic: r.FormValue("attendee_list_public") == "true",
 		RegistrationOpen:   r.FormValue("registration_open") == "true",
+	}
+	client, clientErr := h.Clients.Get(event.ClientID)
+	if clientErr != nil || client == nil {
+		return event, errMissing(ctx, "clients.name")
 	}
 
 	// The form offers a closed <select>; anything else means a tampered payload.

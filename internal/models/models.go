@@ -63,7 +63,20 @@ func IsValidEventCategory(c string) bool {
 	return false
 }
 
+type Client struct {
+	ID              string
+	Name            string
+	PasswordHash    string
+	AccessVersion   string
+	DefaultLanguage string
+}
+
+func (c Client) Path() string { return "/clients/" + c.ID + "/" }
+
+func (e Event) Path() string { return "/clients/" + e.ClientID + "/" + e.ID }
+
 type Event struct {
+	ClientID             string
 	ID                   string
 	Title                string
 	Slug                 string

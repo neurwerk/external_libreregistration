@@ -3,13 +3,15 @@ package services
 import (
 	"context"
 	"fmt"
+	"net/mail"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/toulibre/libreregistration/internal/config"
 	"github.com/toulibre/libreregistration/internal/database"
-	"github.com/toulibre/libreregistration/internal/mail"
+	appmail "github.com/toulibre/libreregistration/internal/mail"
 	"github.com/toulibre/libreregistration/internal/models"
 )
 
@@ -23,7 +25,19 @@ func NewRegistrationService(registrations *database.RegistrationStore, events *d
 	return &RegistrationService{registrations: registrations, events: events, cfg: cfg}
 }
 
+var ErrAttendeeName = fmt.Errorf("attendee name required")
+var ErrAttendeeEmail = fmt.Errorf("valid attendee email required")
+
 func (s *RegistrationService) Register(ctx context.Context, eventID, name, email, comment string, userID *string) (*models.Registration, error) {
+	name = strings.TrimSpace(name)
+	email = strings.TrimSpace(email)
+	if name == "" {
+		return nil, ErrAttendeeName
+	}
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email {
+		return nil, ErrAttendeeEmail
+	}
 	// Check event exists and is open
 	event, err := s.events.GetByID(eventID)
 	if err != nil {
@@ -80,20 +94,15 @@ func (s *RegistrationService) Register(ctx context.Context, eventID, name, email
 
 	// Send confirmation email if email provided and SMTP configured
 	if email != "" && s.cfg.SMTPHost != "" {
-		var cancelURL string
-		if userID != nil {
-			cancelURL = fmt.Sprintf("%s/event/%s", s.cfg.BaseURL, event.Slug)
-		} else {
-			cancelURL = fmt.Sprintf("%s/cancel/%s", s.cfg.BaseURL, reg.CancelToken)
-		}
-		go mail.SendConfirmation(s.cfg, ctx, email, event.Title, cancelURL)
+		cancelURL := fmt.Sprintf("%s/clients/%s/cancel/%s", s.cfg.BaseURL, event.ClientID, reg.CancelToken)
+		go appmail.SendConfirmation(s.cfg, ctx, email, event.Title, cancelURL)
 	}
 
 	// Notify organizers
 	if s.cfg.SMTPHost != "" {
 		if emails, err := s.events.GetOrganizerEmails(eventID); err == nil {
 			for _, orgEmail := range emails {
-				go mail.SendOrganizerNotification(s.cfg, ctx, orgEmail, reg.Name, reg.Email, event.Title)
+				go appmail.SendOrganizerNotification(s.cfg, ctx, orgEmail, reg.Name, reg.Email, event.Title)
 			}
 		}
 	}

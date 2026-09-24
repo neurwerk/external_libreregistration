@@ -20,7 +20,7 @@ var translations map[string]map[string]string
 
 func init() {
 	translations = make(map[string]map[string]string)
-	for _, lang := range []string{"fr", "en"} {
+	for _, lang := range []string{"fr", "en", "de", "nl"} {
 		data, err := localeFS.ReadFile("locales/" + lang + ".json")
 		if err != nil {
 			panic("i18n: missing " + lang + ".json: " + err.Error())
@@ -38,12 +38,12 @@ func WithLocale(ctx context.Context, locale string) context.Context {
 	return context.WithValue(ctx, localeKey, locale)
 }
 
-// Locale returns the locale from the context, defaulting to "fr".
+// Locale returns the locale from the context, defaulting to English.
 func Locale(ctx context.Context) string {
 	if l, ok := ctx.Value(localeKey).(string); ok && l != "" {
 		return l
 	}
-	return "fr"
+	return "en"
 }
 
 // T returns the translation for the given key in the context's locale.
@@ -54,8 +54,8 @@ func T(ctx context.Context, key string) string {
 			return v
 		}
 	}
-	// Fallback to French
-	if m, ok := translations["fr"]; ok {
+	// Fallback to English for untranslated legacy screens.
+	if m, ok := translations["en"]; ok {
 		if v, ok := m[key]; ok {
 			return v
 		}
@@ -102,6 +102,10 @@ func FormatDate(ctx context.Context, t time.Time) string {
 	switch lang {
 	case "en":
 		return t.Format("01/02/2006")
+	case "de":
+		return t.Format("02.01.2006")
+	case "nl":
+		return t.Format("02-01-2006")
 	default:
 		return t.Format("02/01/2006")
 	}
@@ -114,6 +118,10 @@ func FormatDateTime(ctx context.Context, t time.Time) string {
 	switch lang {
 	case "en":
 		return t.Format("01/02/2006 3:04 PM")
+	case "de":
+		return t.Format("02.01.2006 15:04")
+	case "nl":
+		return t.Format("02-01-2006 15:04")
 	default:
 		return t.Format("02/01/2006 à 15h04")
 	}
@@ -126,6 +134,10 @@ func FormatDateTimeCSV(ctx context.Context, t time.Time) string {
 	switch lang {
 	case "en":
 		return t.Format("01/02/2006 15:04")
+	case "de":
+		return t.Format("02.01.2006 15:04")
+	case "nl":
+		return t.Format("02-01-2006 15:04")
 	default:
 		return t.Format("02/01/2006 15:04")
 	}

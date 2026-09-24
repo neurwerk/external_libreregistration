@@ -14,8 +14,9 @@ templ Event(event *models.Event, registrations []models.Registration, organizers
 			@templ.Raw(`<script type="application/ld+json">` + jsonLD + `</script>`)
 		}
 		<article>
+			<a href={ templ.SafeURL("/clients/" + event.ClientID + "/") } class="inline-block text-accent mb-4">← { i18n.T(ctx, "nav.events") }</a>
 			if event.BannerPath != "" {
-				<img src={ "/uploads/" + event.BannerPath } class="w-full h-64 object-cover rounded-lg mb-6" alt={ event.Title }/>
+				<img src={ event.Path() + "/media/" + event.BannerPath } class="w-full h-64 object-cover rounded-lg mb-6" alt={ event.Title }/>
 			}
 			<h1 class="text-3xl font-bold mb-4">{ event.Title }</h1>
 			<div class="flex flex-wrap gap-4 text-sm text-gray-500 mb-6">
@@ -23,7 +24,7 @@ templ Event(event *models.Event, registrations []models.Registration, organizers
 				if event.Location != "" {
 					<span>📍 { event.Location }</span>
 				}
-				<a href={ templ.SafeURL("/event/" + event.Slug + "/ical") } class="inline-flex items-center gap-1 text-accent hover:text-accent-dark">
+				<a href={ templ.SafeURL(event.Path() + "/ical") } class="inline-flex items-center gap-1 text-accent hover:text-accent-dark">
 					<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
 					{ i18n.T(ctx, "event.add_to_calendar") }
 				</a>
@@ -91,7 +92,7 @@ templ Event(event *models.Event, registrations []models.Registration, organizers
 				</div>
 			}
 			if event.ImagePath != "" {
-				<img src={ "/uploads/" + event.ImagePath } class="max-w-full rounded-lg mb-8" alt={ event.Title }/>
+				<img src={ event.Path() + "/media/" + event.ImagePath } class="max-w-full rounded-lg mb-8" alt={ event.Title }/>
 			}
 			if cancelMsg != "" {
 				<div class="bg-blue-50 text-blue-700 p-4 rounded mb-6">{ cancelMsg }</div>
@@ -111,23 +112,16 @@ templ Event(event *models.Event, registrations []models.Registration, organizers
 				} else if event.MaxCapacity == nil || event.RegistrationCount < *event.MaxCapacity {
 					<div class="bg-white rounded-lg shadow-sm p-6 mb-8">
 						<h2 class="text-xl font-semibold mb-4">{ i18n.T(ctx, "event.register_heading") }</h2>
-						<form method="POST" action={ templ.SafeURL("/event/" + event.Slug + "/register") } class="space-y-4">
+						<form method="POST" action={ templ.SafeURL(event.Path() + "/register") } class="space-y-4">
 							@templ.Raw(csrfField)
-							if layouts.IsLoggedIn(ctx) {
-								<p class="text-sm text-gray-600">
-									{ i18n.T(ctx, "event.registering_as") }
-									<span class="font-medium">{ layouts.CtxDisplayName(ctx) }</span>
-								</p>
-							} else {
-								<div>
-									<label for="name" class="block text-sm font-medium text-gray-700 mb-1">{ i18n.T(ctx, "event.label.name") } <span class="text-red-400">*</span></label>
-									<input type="text" id="name" name="name" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"/>
-								</div>
-								<div>
-									<label for="email" class="block text-sm font-medium text-gray-700 mb-1">{ i18n.T(ctx, "event.label.email") }</label>
-									<input type="email" id="email" name="email" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"/>
-								</div>
-							}
+							<div>
+								<label for="name" class="block text-sm font-medium text-gray-700 mb-1">{ i18n.T(ctx, "event.label.name") } <span class="text-red-400">*</span></label>
+								<input type="text" id="name" name="name" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"/>
+							</div>
+							<div>
+								<label for="email" class="block text-sm font-medium text-gray-700 mb-1">{ i18n.T(ctx, "event.label.email") } <span class="text-red-400">*</span></label>
+								<input type="email" id="email" name="email" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"/>
+							</div>
 							<div>
 								<label for="comment" class="block text-sm font-medium text-gray-700 mb-1">{ i18n.T(ctx, "event.label.comment") }</label>
 								<textarea id="comment" name="comment" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
@@ -164,7 +158,7 @@ templ Event(event *models.Event, registrations []models.Registration, organizers
 							<li class="text-gray-700">
 								{ reg.Name }
 								if reg.Comment != "" {
-									<span class="text-sm text-gray-500"> — { reg.Comment }</span>
+									<span class="text-sm text-gray-500">— { reg.Comment }</span>
 								}
 							</li>
 						}

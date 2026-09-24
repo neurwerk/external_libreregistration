@@ -49,8 +49,8 @@ func writeEvent(b *strings.Builder, e models.Event, now string, baseURL string) 
 	if e.Description != "" {
 		b.WriteString("DESCRIPTION:" + escape(e.Description) + "\r\n")
 	}
-	if baseURL != "" && e.Slug != "" {
-		b.WriteString("URL:" + escape(baseURL+"/event/"+e.Slug) + "\r\n")
+	if baseURL != "" && e.ClientID != "" {
+		b.WriteString("URL:" + escape(baseURL+e.Path()) + "\r\n")
 	}
 	// Consumers (e.g. the public website) map this to a display type. Omitted
 	// rather than guessed when the event carries no category.

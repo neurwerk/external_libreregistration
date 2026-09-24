@@ -10,9 +10,14 @@ import (
 const langCookie = "lang"
 
 // Locale detects the user's preferred language and stores it in the context.
-// Priority: ?lang= query param > "lang" cookie > Accept-Language header > "fr".
+// Outside client routes: query > cookie > browser preference > English.
 func Locale(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Client routes resolve their own language after loading the client.
+		if strings.HasPrefix(r.URL.Path, "/clients/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		lang := ""
 
 		// 1. Query param (also sets cookie)
@@ -49,7 +54,7 @@ func Locale(next http.Handler) http.Handler {
 
 		// 4. Default
 		if lang == "" {
-			lang = "fr"
+			lang = "en"
 		}
 
 		ctx := i18n.WithLocale(r.Context(), lang)
@@ -57,7 +62,7 @@ func Locale(next http.Handler) http.Handler {
 	})
 }
 
-var supported = map[string]bool{"fr": true, "en": true}
+var supported = map[string]bool{"fr": true, "en": true, "de": true, "nl": true}
 
 func isSupported(lang string) bool {
 	return supported[lang]

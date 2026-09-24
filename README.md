@@ -4,6 +4,13 @@
 
 # LibreRegistration
 
+## Neurwerk private training edition
+
+This checkout serves invitation-only client training at `events.neurwerk.com`.
+See [NEURWERK.md](NEURWERK.md) for the current workflow, private routes, languages,
+and local verification commands. The upstream documentation and screenshots below
+describe the original public-registration application.
+
 [![Go Report Card](https://goreportcard.com/badge/github.com/toulibre/libreregistration)](https://goreportcard.com/report/github.com/toulibre/libreregistration)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/toulibre/libreregistration/blob/main/LICENSE)
 [![Container Image](https://img.shields.io/github/v/tag/toulibre/libreregistration?label=container&logo=docker)](https://github.com/toulibre/libreregistration/pkgs/container/libreregistration)

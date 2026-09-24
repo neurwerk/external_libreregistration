@@ -56,11 +56,22 @@ func run() error {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
+	router, err := newRouter(cfg, db)
+	if err != nil {
+		return err
+	}
+	addr := ":" + cfg.Port
+	log.Printf("Server starting on %s", addr)
+	return http.ListenAndServe(addr, router)
+}
+
+func newRouter(cfg *config.Config, db *database.DB) (http.Handler, error) {
 	// Initialize stores
 	userStore := database.NewUserStore(db)
 	eventStore := database.NewEventStore(db)
 	registrationStore := database.NewRegistrationStore(db)
 	settingStore := database.NewSettingStore(db)
+	clientStore := database.NewClientStore(db)
 
 	// Initialize services
 	authService := services.NewAuthService(userStore)
@@ -80,22 +91,24 @@ func run() error {
 	sessionStore.Options = &sessions.Options{
 		Path:     "/",
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 		Secure:   strings.HasPrefix(cfg.BaseURL, "https://"),
 		MaxAge:   86400 * 7, // 7 days
 	}
 
 	// Ensure upload directory exists
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
-		return fmt.Errorf("failed to create upload directory: %w", err)
+		return nil, fmt.Errorf("failed to create upload directory: %w", err)
 	}
 
 	// Initialize handlers
 	healthHandler := handlers.NewHealthHandler(db)
 	authHandler := handlers.NewAuthHandler(authService, registrationService, settingsService, cfg)
 	eventHandler := handlers.NewEventHandler(eventService, registrationService, authService, settingsService, cfg.UploadDir, cfg.BaseURL)
+	eventHandler.Clients = clientStore
 	registrationHandler := handlers.NewRegistrationHandler(registrationService, eventService, authService, settingsService)
 	adminHandler := handlers.NewAdminHandler(eventService, registrationService, authService, settingsService, cfg.UploadDir)
-	accountHandler := handlers.NewAccountHandler(authService, eventService, registrationService, settingsService, cfg.UploadDir)
+	clientHandler := handlers.NewClientHandler(clientStore, eventStore, eventService, registrationService, registrationStore, settingsService, cfg.UploadDir, cfg.BaseURL)
 
 	// Router
 	r := chi.NewRouter()
@@ -109,7 +122,6 @@ func run() error {
 	r.Use(middleware.CSRF([]byte(cfg.CSRFKey), cfg.BaseURL))
 	r.Use(middleware.InjectCSRFField)
 	r.Use(middleware.LoadUser)
-	r.Use(middleware.InjectSelfRegistration(settingsService.AllowSelfRegistration))
 
 	// Custom 404
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -125,28 +137,31 @@ func run() error {
 	staticFS := http.Dir("static")
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(staticFS)))
 
-	// Uploaded files
-	r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
-
-	// Public routes
-	r.Get("/", eventHandler.Home)
-	r.Get("/events.ics", eventHandler.ICalUpcoming)
-	r.Get("/events/past.ics", eventHandler.ICalPast)
-	r.Get("/events.json", eventHandler.EventsJSON)
-	r.Get("/event/{slug}", eventHandler.Show)
-	r.Get("/event/{slug}/ical", eventHandler.ICal)
-	r.Post("/event/{slug}/register", registrationHandler.Register)
-	r.Post("/event/{slug}/cancel", registrationHandler.CancelByUser)
-	r.Get("/cancel/{token}", registrationHandler.Cancel)
-
-	// Self-registration, email verification, password reset
-	r.Get("/register", authHandler.RegisterForm)
-	r.Post("/register", authHandler.RegisterUser)
-	r.Get("/verify-email/{token}", authHandler.VerifyEmail)
-	r.Get("/forgot-password", authHandler.ForgotPasswordForm)
-	r.Post("/forgot-password", authHandler.ForgotPassword)
-	r.Get("/reset-password/{token}", authHandler.ResetPasswordForm)
-	r.Post("/reset-password", authHandler.ResetPassword)
+	// The company event service has no public directory.
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+	})
+	r.Route("/clients/{clientID}", func(r chi.Router) {
+		r.Use(clientHandler.Access)
+		r.Get("/", clientHandler.Index)
+		r.Post("/", clientHandler.Index)
+		r.Get("/events.ics", clientHandler.Calendar)
+		r.Post("/events.ics", clientHandler.Calendar)
+		r.Get("/events.json", clientHandler.EventsJSON)
+		r.Post("/events.json", clientHandler.EventsJSON)
+		r.Get("/cancel/{token}", clientHandler.Cancel)
+		r.Post("/cancel/{token}", clientHandler.Cancel)
+		r.Route("/{eventID}", func(r chi.Router) {
+			r.Use(clientHandler.EventAccess)
+			r.Get("/", clientHandler.Show)
+			r.Post("/", clientHandler.Show)
+			r.Post("/register", registrationHandler.Register)
+			r.Get("/ical", clientHandler.Calendar)
+			r.Post("/ical", clientHandler.Calendar)
+			r.Get("/media/{file}", clientHandler.Media)
+		})
+	})
 
 	// Logout (any authenticated user)
 	r.Group(func(r chi.Router) {
@@ -154,31 +169,22 @@ func run() error {
 		r.Post("/logout", authHandler.Logout)
 	})
 
-	// User account area (any authenticated user)
-	r.Route("/account", func(r chi.Router) {
-		r.Use(middleware.RequireAuth)
-
-		r.Get("/", accountHandler.Dashboard)
-		r.Get("/profile", accountHandler.ProfileForm)
-		r.Put("/profile", accountHandler.UpdateProfile)
-		r.Get("/password", accountHandler.PasswordForm)
-		r.Put("/password", accountHandler.ChangePassword)
-		r.Post("/resend-verification", authHandler.ResendVerification)
-		r.Get("/delete", accountHandler.DeleteForm)
-		r.Post("/delete", accountHandler.DeleteAccount)
-		r.Get("/events/{id}/attendees", accountHandler.OrganizerAttendees)
-		r.Get("/events/{id}/attendees/csv", accountHandler.OrganizerAttendeesCSV)
-	})
-
 	// Admin routes
 	r.Route("/admin", func(r chi.Router) {
 		r.Get("/login", authHandler.LoginForm)
 		r.Post("/login", authHandler.Login)
 
-		// Authenticated staff routes (admin + manager)
+		// Admin-only management.
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequireAuth)
-			r.Use(middleware.RequireStaff)
+			r.Use(middleware.RequireAdmin)
+
+			r.Handle("/uploads/*", http.StripPrefix("/admin/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
+			r.Get("/clients", clientHandler.AdminList)
+			r.Get("/clients/new", clientHandler.AdminForm)
+			r.Post("/clients", clientHandler.AdminSave)
+			r.Get("/clients/{id}/edit", clientHandler.AdminForm)
+			r.Post("/clients/{id}", clientHandler.AdminSave)
 
 			r.Get("/", adminHandler.Dashboard)
 			r.Get("/password", adminHandler.PasswordForm)
@@ -196,17 +202,6 @@ func run() error {
 			r.Get("/events/{id}/attendees/csv", adminHandler.AttendeesCSV)
 			r.Delete("/events/{id}/attendees/{regID}", adminHandler.DeleteAttendee)
 
-			// User management (admin only)
-			r.Group(func(r chi.Router) {
-				r.Use(middleware.RequireAdmin)
-				r.Get("/users", adminHandler.Users)
-				r.Get("/users/new", adminHandler.NewUserForm)
-				r.Post("/users", adminHandler.CreateUser)
-				r.Get("/users/{id}/edit", adminHandler.EditUserForm)
-				r.Put("/users/{id}", adminHandler.UpdateUser)
-				r.Delete("/users/{id}", adminHandler.DeleteUser)
-			})
-
 			// Settings (admin only)
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.RequireAdmin)
@@ -216,8 +211,5 @@ func run() error {
 		})
 	})
 
-	addr := ":" + cfg.Port
-	log.Printf("Server starting on %s", addr)
-
-	return http.ListenAndServe(addr, r)
+	return r, nil
 }

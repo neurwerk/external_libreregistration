@@ -58,7 +58,7 @@ templ Events(events []models.Event, pag models.Pagination, siteName string, acce
 						for _, event := range events {
 							<tr>
 								<td class="px-4 py-3">
-									<a href={ templ.SafeURL("/event/" + event.Slug) } class="text-accent hover:underline" target="_blank">{ event.Title }</a>
+									<a href={ templ.SafeURL(event.Path()) } class="text-accent hover:underline" target="_blank">{ event.Title }</a>
 								</td>
 								<td class="px-4 py-3 text-sm text-gray-500">{ i18n.FormatDateTimeCSV(ctx, event.EventDate) }</td>
 								<td class="px-4 py-3 text-sm">

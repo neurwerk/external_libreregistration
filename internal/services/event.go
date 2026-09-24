@@ -10,7 +10,6 @@ import (
 
 	"github.com/toulibre/libreregistration/internal/database"
 	"github.com/toulibre/libreregistration/internal/models"
-	"github.com/toulibre/libreregistration/internal/slug"
 )
 
 type EventService struct {
@@ -27,9 +26,7 @@ func NewEventService(events *database.EventStore) *EventService {
 
 func (s *EventService) Create(e *models.Event) error {
 	e.ID = uuid.New().String()
-	if e.Slug == "" {
-		e.Slug = slug.Generate(e.Title)
-	}
+	e.Slug = e.ID // Legacy database column; public URLs use UUIDs only.
 
 	// Ensure unique slug
 	base := e.Slug
@@ -138,6 +135,7 @@ func (s *EventService) Clone(id, userID, suffix string) (*models.Event, error) {
 	}
 
 	clone := &models.Event{
+		ClientID:             original.ClientID,
 		Title:                original.Title + " " + suffix,
 		Description:          original.Description,
 		Location:             original.Location,

@@ -19,8 +19,7 @@ templ Base(title string, siteName string, accentColor string, og *OGMeta) {
 			<title>{ title } — { siteName }</title>
 			<link rel="icon" href="/static/logo.svg" type="image/svg+xml"/>
 			<link rel="stylesheet" href="/static/css/output.css"/>
-			<link rel="alternate" type="text/calendar" href="/events.ics" title={ i18n.T(ctx, "ical.upcoming.title") }/>
-			<link rel="alternate" type="text/calendar" href="/events/past.ics" title={ i18n.T(ctx, "ical.past.title") }/>
+			<meta name="robots" content="noindex, nofollow"/>
 			if og != nil {
 				<meta property="og:title" content={ og.Title }/>
 				<meta property="og:site_name" content={ siteName }/>
@@ -72,7 +71,6 @@ templ PublicShellOG(title string, siteName string, accentColor string, og *OGMet
 						if !IsUserRole(ctx) {
 							<a href="/admin/" class="text-accent hover:text-accent-dark">{ i18n.T(ctx, "footer.admin") }</a>
 						}
-						<a href="/account" class="text-accent hover:text-accent-dark">{ CtxDisplayName(ctx) }</a>
 						<form method="POST" action="/logout" class="inline">
 							@templ.Raw(CtxCSRFField(ctx))
 							<button type="submit" class="text-gray-500 hover:text-gray-700">{ i18n.T(ctx, "nav.logout") }</button>
@@ -92,7 +90,7 @@ templ PublicShellOG(title string, siteName string, accentColor string, og *OGMet
 		</main>
 		@FlashAutoDismiss()
 		<footer class="mt-16 border-t border-gray-200 py-6 text-center text-sm text-gray-500">
-			<p>{ i18n.T(ctx, "footer.powered_by") } <a href="https://github.com/toulibre/libreregistration" class="underline">LibreRegistration</a> · <a href="/admin/" class="hover:text-gray-700">{ i18n.T(ctx, "footer.admin") }</a> · <a href="/events.ics" class="hover:text-gray-700">{ i18n.T(ctx, "footer.ical") }</a></p>
+			<p>{ i18n.T(ctx, "footer.powered_by") } <a href="https://github.com/toulibre/libreregistration" class="underline">LibreRegistration</a></p>
 		</footer>
 	}
 }
@@ -117,11 +115,10 @@ templ AdminShell(title string, siteName string, accentColor string, username str
 				</a>
 				@adminNavLink("/admin/", i18n.T(ctx, "nav.dashboard"), NavIsActive(ctx, "/admin/"))
 				@adminNavLink("/admin/events", i18n.T(ctx, "nav.events"), NavIsActive(ctx, "/admin/events"))
-				@adminNavLink("/admin/users", i18n.T(ctx, "nav.users"), NavIsActive(ctx, "/admin/users"))
+				@adminNavLink("/admin/clients", i18n.T(ctx, "clients.title"), NavIsActive(ctx, "/admin/clients"))
 				@adminNavLink("/admin/settings", i18n.T(ctx, "nav.settings"), NavIsActive(ctx, "/admin/settings"))
 				<div class="mt-auto pt-8 border-t border-gray-700 text-sm text-gray-400">
 					<p class="mb-2">{ username }</p>
-					<a href="/account" class="text-gray-400 hover:text-white underline">{ i18n.T(ctx, "account.title") }</a>
 					<a href="/admin/password" class="text-gray-400 hover:text-white underline">{ i18n.T(ctx, "nav.password") }</a>
 					<form method="POST" action="/logout" class="mt-1">
 						@templ.Raw(CtxCSRFField(ctx))
@@ -165,11 +162,12 @@ templ FlashAutoDismiss() {
 }
 
 templ langSwitcher() {
-	if i18n.Locale(ctx) == "fr" {
-		<a href="?lang=en" class="text-sm text-gray-400 hover:text-white">{ i18n.T(ctx, "lang.switch") }</a>
-	} else {
-		<a href="?lang=fr" class="text-sm text-gray-400 hover:text-white">{ i18n.T(ctx, "lang.switch") }</a>
-	}
+	<nav aria-label="Language" class="flex flex-wrap gap-2 text-sm">
+		<a href="?lang=en" lang="en" class="underline">English</a>
+		<a href="?lang=de" lang="de" class="underline">Deutsch</a>
+		<a href="?lang=nl" lang="nl" class="underline">Nederlands</a>
+		<a href="?lang=fr" lang="fr" class="underline">Français</a>
+	</nav>
 }
 
 templ TableFilter(tableID string) {
