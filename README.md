@@ -19,6 +19,15 @@ A lightweight, self-hosted event registration platform. Let attendees sign up fo
 
 Ideal for meetups, conferences, workshops, community gatherings, or any event where you need a simple and privacy-friendly registration page.
 
+See the [documentation overview](docs/README.md) for the Neurwerk edition and upstream setup instructions.
+
+| Neurwerk | Public repositories |
+| --- | --- |
+| Platform | [Base](https://github.com/neurwerk/k8s_stack_base) · [Studio](https://github.com/neurwerk/k8s_stack_studio) · [Tooling](https://github.com/neurwerk/k8s_stack_tooling) · [PII Engine](https://github.com/neurwerk/k8s_stack_pii_engine) · [Gateway Processor](https://github.com/neurwerk/k8s_stack_agentgateway_extproc) · [API Key Bridge](https://github.com/neurwerk/k8s_stack_keycloak_api_key_bridge) · [Keycloak Theme](https://github.com/neurwerk/k8s_stack_keycloak_theme) |
+| Add-ons | [Dependency-Track](https://github.com/neurwerk/k8s_stack_addon_dependency_track) · [Dify](https://github.com/neurwerk/k8s_stack_addon_dify) · [Forgejo](https://github.com/neurwerk/k8s_stack_addon_forgejo) · [LibreChat](https://github.com/neurwerk/k8s_stack_addon_librechat) · [Neurwerk Record](https://github.com/neurwerk/k8s_stack_addon_recorder) · [Open WebUI](https://github.com/neurwerk/k8s_stack_addon_open_webui) · [Pipecat](https://github.com/neurwerk/k8s_stack_addon_pipecat) |
+| Guides and examples | [Developer documentation](https://github.com/neurwerk/docs_dev) · [Example Client](https://github.com/neurwerk/k8s_stack_client_example_com) |
+| Forks | [Docling Jobkit](https://github.com/neurwerk/external_docling-jobkit) · [LibreRegistration](https://github.com/neurwerk/external_libreregistration) **(this repository)** |
+
 ## Screenshots
 
 | Public event list | Event detail page |
